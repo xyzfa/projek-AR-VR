@@ -93,7 +93,10 @@
 
     .btn-scan 
         {
-            display: inline-block;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
             background-color: #38bdf8;
             color: #0f172a;
             padding: 12px 30px;
@@ -104,6 +107,13 @@
             border: none;
             cursor: pointer;
             width: 100%;
+        }
+
+    .btn-scan svg 
+        {
+            width: 18px;
+            height: 18px;
+            flex-shrink: 0;
         }
 
     .btn-scan:hover 
@@ -128,10 +138,11 @@
             50% { transform: scale(1.1); opacity: 0.8; }
             100% { transform: scale(1); opacity: 1; }
         }
-
 </style>
 </head>
 <body>
+
+    <audio id="bg-music" src="./assets/music.mp3" loop></audio>
 
     <div id="landing-page">
         <div class="main-card">
@@ -146,7 +157,12 @@
                 Scan QR Code yang ada pada perabotan atau sudut ruangan untuk melihat model 3D-nya dalam Augmented Reality.
             </p>
 
-            <button class="btn-scan" onclick="startAR()">Buka Kamera</button>
+            <button class="btn-scan" onclick="startAR()">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 012-2h3.172a2 2 0 001.414-.586l.828-.828A2 2 0 0112.828 3h2.344a2 2 0 011.414.586l.828.828A2 2 0 0019.828 5H23a2 2 0 012 2v12a2 2 0 01-2 2H3a2 2 0 01-2-2V7zM12 9a4 4 0 100 8 4 4 0 000-8z" />
+                </svg>
+                Buka Kamera
+            </button>
         </div>
     </div>
 
@@ -182,7 +198,7 @@
         <a-entity mindar-image-target="targetIndex: 1">
             <a-gltf-model src="#meja"      
                 position="0 0 0"
-                scale="0.5 0.5 0.5 0.5">
+                scale="1 1 1">
             </a-gltf-model>
         </a-entity>
 
@@ -210,16 +226,130 @@
     </a-scene>
 
     <script>
-
         function startAR() 
-        {
-            document.getElementById('landing-page').style.display = 'none';
-    
+            {
+                const music = document.getElementById('bg-music');
+                music.volume = 0.4; 
+                music.play().catch(error => 
+                    {
+                        console.log("Musik gagal otomatis berputar karena proteksi browser:", error);
+                    });
+
+                document.getElementById('landing-page').style.display = 'none';
+        
                 const sceneEl = document.getElementById('ar-scene');
                 sceneEl.style.display = 'block';
-    
-            sceneEl.systems['mindar-image-system'].start();
-        }
+        
+                sceneEl.systems['mindar-image-system'].start();
+            }
+
+    // Rotasi 3D
+        document.addEventListener('DOMContentLoaded', () => 
+            {
+                const models = document.querySelectorAll('a-gltf-model');
+                models.forEach(m => {
+                    const addAutoRotate = () => {
+                        m.setAttribute('animation', 'property: rotation; to: 0 360 0; dur: 8000; loop: true; easing: linear');
+                    };
+
+                    addAutoRotate();
+
+                    let dragging = false;
+                    let startX = 0;
+                    let startY = 0;
+                    let startRotY = 0;
+
+                    m.addEventListener('pointerdown', (e) => 
+                        {
+                            dragging = true;
+                            startX = e.clientX;
+                            startY = e.clientY;
+                            const rot = m.getAttribute('rotation') || {x:0,y:0,z:0};
+                            startRotY = rot.y || 0;
+                            m.removeAttribute('animation');
+                            e.preventDefault();
+                        });
+
+                    window.addEventListener('pointermove', (e) => 
+                        {
+                            if (!dragging) return;
+                            const deltaX = e.clientX - startX;
+                            const rot = m.getAttribute('rotation') || {x:0,y:0,z:0};
+                            const newY = startRotY + deltaX * 0.5;
+                            m.setAttribute('rotation', `${rot.x} ${newY} ${rot.z}`);
+                        });
+
+                    window.addEventListener('pointerup', (e) => 
+                        {
+                            if (!dragging) return;
+                            dragging = false;
+                            addAutoRotate();
+                        });
+                });
+
+                const audio = document.getElementById('bg-music');
+                function playMusic() 
+                    {
+                        if (!audio) return;
+                        audio.volume = 0.4;
+                        if (!audio.paused) return Promise.resolve();
+                        return audio.play();
+                    }
+
+                function showTapOverlay()
+                    {
+                        const overlay = document.createElement('div');
+                        overlay.id = 'tap-overlay';
+                        Object.assign(overlay.style, 
+                            {
+                                position: 'fixed',
+                                inset: '0',
+                                display: 'flex',
+                                justifyContent: 'center',
+                                alignItems: 'center',
+                                background: 'rgba(0,0,0,0.35)',
+                                zIndex: '10000'
+                            });
+
+                        const btn = document.createElement('button');
+                        btn.textContent = 'Ketuk untuk memutar musik';
+                        Object.assign(btn.style, 
+                            {
+                                padding: '14px 22px',
+                                borderRadius: '12px',
+                                border: 'none',
+                                background: '#38bdf8',
+                                color: '#071024',
+                                fontWeight: '700',
+                                fontSize: '16px',
+                                cursor: 'pointer'
+                            });
+
+                        btn.addEventListener('click', async () => 
+                            {
+                                await playMusic().catch(()=>{});
+                                document.body.removeChild(overlay);
+                            });
+
+                        overlay.appendChild(btn);
+                        document.body.appendChild(overlay);
+
+                    // Otomatis ada music jika projek dijalankan
+                        const oneTap = async () => 
+                            {
+                                await playMusic().catch(()=>{});
+                                if (document.body.contains(overlay)) document.body.removeChild(overlay);
+                                window.removeEventListener('pointerdown', oneTap);
+                            };
+                        window.addEventListener('pointerdown', oneTap);
+                    }
+
+                playMusic().catch((err) => 
+                    {
+                        showTapOverlay();
+                        console.log('Autoplay gagal, menampilkan overlay tap-to-play:', err);
+                    });
+            });
     </script>
 
 </body>
